@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Energie">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Energie Adviseur</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Energie Adviseur</h1>
+  <div class="top-actions">
+    <span id="updated" class="muted"></span>
+    <button id="refresh" class="icon-btn" aria-label="Vernieuwen" title="Vernieuwen">&#x21bb;</button>
+    <button id="open-settings" class="icon-btn" aria-label="Instellingen" title="Instellingen">&#x2699;</button>
+  </div>
+</header>
+
+<main>
+  <div id="notice" class="notice" hidden></div>
+
+  <section id="hero" class="hero state-unknown" aria-live="polite">
+    <div class="hero-label">Nu</div>
+    <div id="hero-verdict" class="hero-verdict">Laden…</div>
+    <div id="hero-reason" class="hero-reason"></div>
+    <div class="stats">
+      <div class="stat"><span class="stat-label">Stroomprijs</span><span id="st-price" class="stat-value">–</span></div>
+      <div class="stat"><span class="stat-label">Zonnepanelen</span><span id="st-solar" class="stat-value">–</span></div>
+      <div class="stat"><span class="stat-label">Eigen stroom dekt</span><span id="st-cover" class="stat-value">–</span></div>
+      <div class="stat"><span class="stat-label">Batterij (geschat)</span><span id="st-bat" class="stat-value">–</span></div>
+    </div>
+    <label class="soc">Batterij nu: <strong id="soc-val">50 %</strong>
+      <input id="soc" type="range" min="0" max="100" step="5" aria-label="Huidige lading van de batterij">
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>Beste momenten</h2>
+    <div id="best" class="best"></div>
+  </section>
+
+  <section class="card">
+    <h2>Komende 48 uur</h2>
+    <div class="legend">
+      <span><i class="dot good"></i>Goed</span>
+      <span><i class="dot ok"></i>Matig</span>
+      <span><i class="dot bad"></i>Slecht</span>
+      <span><i class="line solar"></i>Zon (kW)</span>
+    </div>
+    <div class="chart-wrap"><svg id="chart" role="img" aria-label="Prijs en zonne-opbrengst per uur"></svg></div>
+    <div id="tip" class="muted tip">Tik op een uur voor details.</div>
+  </section>
+
+  <section class="card">
+    <h2>Per uur</h2>
+    <div class="table-wrap">
+      <table id="table">
+        <thead><tr><th>Tijd</th><th>Advies</th><th class="num">Prijs</th><th class="num">Zon</th><th class="num">Batt.</th><th class="num">Eff. kost</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="muted foot">Prijzen: Energy-Charts (day-ahead). Zonneweer: Open-Meteo. Het advies is een schatting.</p>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" id="settings-form">
+    <h2>Instellingen</h2>
+
+    <fieldset>
+      <legend>Locatie</legend>
+      <div class="row">
+        <label>Breedtegraad<input name="lat" type="number" step="0.0001" required></label>
+        <label>Lengtegraad<input name="lon" type="number" step="0.0001" required></label>
+      </div>
+      <button type="button" id="geo" class="btn secondary">Gebruik mijn locatie</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Zonnepanelen</legend>
+      <div class="row">
+        <label>Piekvermogen (kWp)<input name="kwp" type="number" step="0.1" min="0" required></label>
+        <label>Rendement (%)<input name="pr" type="number" step="1" min="30" max="100" required></label>
+      </div>
+      <div class="row">
+        <label>Helling (°)<input name="tilt" type="number" step="1" min="0" max="90" required></label>
+        <label>Oriëntatie (° , 0 = zuid, -90 = oost, 90 = west)<input name="azimuth" type="number" step="1" min="-180" max="180" required></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Prijs</legend>
+      <label>Prijsbron
+        <select name="priceMode">
+          <option value="dynamic">Ecopower Dynamische Burgerstroom (day-ahead, automatisch)</option>
+          <option value="fixed">Vast dag/nacht-tarief (handmatig)</option>
+        </select>
+      </label>
+      <div class="row">
+        <label>Land / zone
+          <select name="zone">
+            <option>BE</option><option>NL</option><option>DE-LU</option><option>FR</option>
+          </select>
+        </label>
+        <label>BTW (%)<input name="vat" type="number" step="1" min="0" required></label>
+      </div>
+      <div class="row">
+        <label>Afname: factor op beursprijs<input name="spotFactor" type="number" step="0.001" required></label>
+        <label>Afname: opslag Ecopower (c/kWh)<input name="markup" type="number" step="0.001" required></label>
+      </div>
+      <div class="row">
+        <label>Netkosten + heffingen (c/kWh, excl. BTW)<input name="netCost" type="number" step="0.1" required></label>
+        <label>Vaste terugleververgoeding (c/kWh, enkel bij vast tarief)<input name="feedin" type="number" step="0.1" required></label>
+      </div>
+      <div class="row">
+        <label>Injectie: factor op beursprijs<input name="feedFactor" type="number" step="0.001" required></label>
+        <label>Injectie: aftrek (c/kWh)<input name="feedOffset" type="number" step="0.001" required></label>
+      </div>
+      <small class="muted">Standaard volgens Ecopower: afname = 1,02 × beurs + 1,892 c, injectie = 0,98 × beurs − 1,4 c. Netkosten (nettarief, heffingen) zijn een schatting: pas ze aan met je laatste factuur.</small>
+      <div class="row">
+        <label>Vast dagtarief (c/kWh)<input name="fixedDay" type="number" step="0.1"></label>
+        <label>Vast nachttarief (c/kWh)<input name="fixedNight" type="number" step="0.1"></label>
+      </div>
+      <div class="row">
+        <label>Nacht van (uur)<input name="nightFrom" type="number" min="0" max="23"></label>
+        <label>tot (uur)<input name="nightTo" type="number" min="0" max="23"></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Batterij</legend>
+      <div class="row">
+        <label>Aantal units<input name="batUnits" type="number" step="1" min="0" required></label>
+        <label>Capaciteit per unit (kWh)<input name="batKwh" type="number" step="0.01" min="0" required></label>
+      </div>
+      <div class="row">
+        <label>Max. vermogen per unit (kW)<input name="batKw" type="number" step="0.1" min="0" required></label>
+        <label>Rendement heen en terug (%)<input name="batEff" type="number" step="1" min="50" max="100" required></label>
+      </div>
+      <div class="row">
+        <label>Minimale lading (%)<input name="batMin" type="number" step="1" min="0" max="100" required></label>
+        <label>Basisverbruik huis (kW)<input name="baseLoad" type="number" step="0.05" min="0" required></label>
+      </div>
+      <label>Batterij laden van het net bij lage prijs
+        <select name="gridCharge"><option value="yes">Ja</option><option value="no">Nee</option></select>
+      </label>
+      <small class="muted">De huidige lading stel je in met de schuifregelaar op het hoofdscherm; de app leest de batterij niet automatisch uit.</small>
+    </fieldset>
+
+    <fieldset>
+      <legend>Verbruik</legend>
+      <label>Vermogen van het toestel dat je wilt gebruiken (kW)
+        <input name="load" type="number" step="0.1" min="0.1" required>
+      </label>
+      <small class="muted">Bv. wasmachine ≈ 2 kW, droogkast ≈ 2,5 kW, laadpaal ≈ 7 kW. Hoe groter het toestel, hoe minder het door eigen zon gedekt wordt.</small>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" id="reset" class="btn secondary">Standaard</button>
+      <button type="button" id="cancel" class="btn secondary">Annuleer</button>
+      <button type="submit" class="btn">Opslaan</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="advisor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

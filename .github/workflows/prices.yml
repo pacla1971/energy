@@ -1,0 +1,35 @@
+name: Prijzen bijwerken
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # elk uur, 17 minuten na het uur
+  workflow_dispatch: {}     # ook handmatig te starten
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prijzen ophalen
+        run: python tools/fetch_prices.py
+      - name: Bewaren als er iets veranderd is
+        run: |
+          git config user.name "prijzen-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Geen nieuwe prijzen."
+          else
+            git commit -m "Prijzen bijgewerkt"
+            git push
+          fi
